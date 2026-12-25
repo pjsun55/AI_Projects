@@ -222,10 +222,13 @@ try {
   const downloadsBeforeFirstSuccess = mediaDownloads;
   await importTrack('First episode');
   check(mediaDownloads === downloadsBeforeFirstSuccess + 1 && (await library()).tracks.length === 1, 'one submit automatically downloads, decodes, transcribes and saves');
+  const firstImportDate = new Date((await library()).tracks[0].createdAt).toISOString();
+  const managementDate = () => $('library-albums').querySelector('.track-import-date time')?.getAttribute('datetime');
+  check(managementDate() === firstImportDate && !$('playlist-tracks').querySelector('.track-import-date'), 'the management list displays the saved import date without adding it to the playlist');
   check(wakeLocks.every(lock => lock.released) && $('wake-lock-status').hidden && $('clear-source-url').disabled, 'successful import releases screen locks and resets its source control');
   await importTrack('Second episode'); await importTrack('Third episode');
   $('library-albums').querySelector('.edit-track').dispatchEvent(event('click')); $('edit-title').value = 'Edited first episode'; await confirm();
-  check((await library()).tracks[0].title === 'Edited first episode', 'visible episode edit button persists its name without altering audio');
+  check((await library()).tracks[0].title === 'Edited first episode' && managementDate() === firstImportDate, 'renaming an episode preserves its saved import date');
   const before = await library(), oldId = before.tracks[0].id;
   fixtureName = 'Fourth episode'; $('source-url').value = sourceLink; submit('import-form');
   await until(() => $('action-dialog').open && $('destination-album'), 'fourth episode selection');

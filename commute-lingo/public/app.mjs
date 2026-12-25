@@ -182,12 +182,26 @@ function renderWriteControls() {
   $('restore-backup-button').disabled = disabled;
   $('add-word').disabled = disabled;
 }
+const importDateFormat = new Intl.DateTimeFormat('zh-TW', { calendar: 'gregory', year: 'numeric', month: '2-digit', day: '2-digit' });
 function trackRow(track, manage = false) {
   const row = node('div', `track-row${state.current === track.id ? ' active' : ''}`);
   row.append(cover(node('div', 'cover track-cover'), track.albumId));
   const main = button('', 'track-main', () => selectTrack(track.id, { expand: true, autoplay: true }));
   main.append(node('strong', '', track.title), node('small', '', `${clock(track.duration)} · ${manage ? bytes(track.size) : albumOf(track)?.title || 'Podcast'}`));
-  main.setAttribute('aria-label', `播放 ${track.title}`); row.append(main);
+  main.setAttribute('aria-label', `播放 ${track.title}`);
+  if (manage) {
+    const date = new Date(track.source !== 'legacy' && Number.isFinite(track.createdAt) && track.createdAt > 0 ? track.createdAt : NaN);
+    const detail = node('small', 'track-import-date', '匯入日期');
+    if (Number.isFinite(date.getTime())) {
+      const timestamp = node('time', '', importDateFormat.format(date));
+      timestamp.setAttribute('datetime', date.toISOString());
+      detail.append(document.createTextNode(' '), timestamp);
+    } else detail.textContent = '匯入日期不詳';
+    detail.id = `track-import-date-${track.id}`;
+    main.setAttribute('aria-describedby', detail.id);
+    main.append(detail);
+  }
+  row.append(main);
   if (manage) row.append(button('編輯', 'text-button edit-track', () => renameItem('track', track)));
   row.append(button(manage ? `管理 ${track.title}` : `播放 ${track.title}`, `round-button${manage ? ' more-button' : ''}`, () => manage ? trackMenu(track) : selectTrack(track.id, { expand: true, autoplay: true }), manage ? 'more' : 'play'));
   return row;
