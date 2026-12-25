@@ -18,6 +18,7 @@ jobs:
     outputs:
       lab: ${{ steps.detect.outputs.lab }}
       commute: ${{ steps.detect.outputs.commute }}
+      commute-scope: ${{ steps.detect.outputs.commute-scope }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -79,23 +80,49 @@ jobs:
       - run: npm test
       - name: Interaction and storage simulation
         run: node --experimental-vm-modules tools/ui-smoke.mjs
+  commute-browser:
+    needs: [changes, commute]
+    if: needs.changes.outputs.commute == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+      options: --shm-size=1g
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: commute-lingo
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - run: npm ci
       - run: npm run test:browser
+        env:
+          COMMUTE_BROWSER: ${{ matrix.browser }}
+          COMMUTE_TEST_SCOPE: ${{ needs.changes.outputs.commute-scope }}
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         if: ${{ !cancelled() }}
         with:
-          name: commute-tests
+          name: commute-tests-${{ matrix.browser }}
           path: commute-lingo/.tmp/browser-results/
           retention-days: 7
   package:
-    needs: [changes, lab, commute]
+    needs: [changes, lab, commute, commute-browser]
     if: >-
       ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
           needs.changes.result == 'success' &&
           (needs.changes.outputs.lab == 'true' || needs.changes.outputs.commute == 'true') &&
           ((needs.changes.outputs.lab == 'true' && needs.lab.result == 'success') ||
            (needs.changes.outputs.lab == 'false' && needs.lab.result == 'skipped')) &&
-          ((needs.changes.outputs.commute == 'true' && needs.commute.result == 'success') ||
-           (needs.changes.outputs.commute == 'false' && needs.commute.result == 'skipped')) }}
+          ((needs.changes.outputs.commute == 'true' && needs.commute.result == 'success' && needs.commute-browser.result == 'success') ||
+           (needs.changes.outputs.commute == 'false' && needs.commute.result == 'skipped' && needs.commute-browser.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

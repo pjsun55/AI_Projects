@@ -10,6 +10,9 @@ import { runResponsiveBrowser } from './responsive-browser.mjs';
 import { runVocabularyBrowser } from './vocabulary-browser.mjs';
 import { runGuideBrowser } from './guide-browser.mjs';
 import { createServer } from './server.mjs';
+import { browserOptions } from './browser-options.mjs';
+const plan = browserOptions({ browser: process.env.COMMUTE_BROWSER, scope: process.env.COMMUTE_TEST_SCOPE });
+console.log(JSON.stringify({ browserPlan: plan }));
 const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url)));
 const basePath = '/AI_Projects/commute-lingo/';
 const server = await createServer({ basePath });
@@ -19,10 +22,11 @@ const output = new URL('../.tmp/browser-results/', import.meta.url); await mkdir
 const failures = [];
 const translationFixture = '這是公開的版面測試資料。'.repeat(100);
 try {
-  for (const [name, engine] of Object.entries({ chromium, webkit })) {
+  for (const name of plan.browsers) {
+    const engine = { chromium, webkit }[name];
     const browser = name === 'webkit' ? null : await engine.launch();
     try {
-      for (const viewport of [{ width: 393, height: 852 }, { width: 320, height: 568 }, { width: 800, height: 1280 }, { width: 1280, height: 800 }]) {
+      for (const viewport of plan.viewports) {
         // WebKit's ephemeral data store rejects IndexedDB Blobs. Exercise the
         // ordinary persistent storage path using a fresh CI-only profile.
         // Profiles stay outside browser-results and are never uploaded.
@@ -383,7 +387,9 @@ try {
       }
     } finally { await browser?.close(); }
   }
-  try { await runUpdateBrowser(chromium); } catch (error) { failures.push(new Error('Update lifecycle: ' + error.message, { cause: error })); }
+  if (plan.browsers.includes('chromium')) {
+    try { await runUpdateBrowser(chromium); } catch (error) { failures.push(new Error('Update lifecycle: ' + error.message, { cause: error })); }
+  }
   if (failures.length) throw new AggregateError(failures, failures.map(error => error.message).join('\n'));
 } catch (error) {
   if (process.env.GITHUB_ACTIONS === 'true') {

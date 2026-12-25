@@ -9,10 +9,16 @@ export function affectedApps(files) {
   return { lab: common || matches('ios-pwa-lab'), commute: common || matches('commute-lingo') };
 }
 
+// Only an exact stylesheet-only diff can reduce viewport coverage. Mixed,
+// empty and unknown changes retain the complete browser suite.
+export function commuteTestScope(files) {
+  return files.length > 0 && files.every(file => file === 'commute-lingo/public/styles.css') ? 'layout' : 'full';
+}
+
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   if (!process.env.GITHUB_OUTPUT || !process.env.GITHUB_EVENT_PATH) throw new Error('This entry point is for GitHub Actions.');
   const event = JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH, 'utf8'));
-  let result = { lab: true, commute: true }; // Manual/unknown events fail closed: test both.
+  let result = { lab: true, commute: true, commuteScope: 'full' }; // Manual/unknown events fail closed: test both.
   if (['push', 'pull_request'].includes(process.env.GITHUB_EVENT_NAME)) {
     let base = event.pull_request?.base?.sha;
     if (process.env.GITHUB_EVENT_NAME === 'push') {
@@ -32,10 +38,10 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
       try {
         const range = process.env.GITHUB_EVENT_NAME === 'pull_request' ? [base + '...' + head] : [base, head];
         const names = execFileSync('git', ['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--name-only', '-z', ...range], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }).split('\0').filter(Boolean);
-        result = affectedApps(names);
+        result = { ...affectedApps(names), commuteScope: commuteTestScope(names) };
       } catch { /* Unavailable history must never skip testing. */ }
     }
   }
-  await appendFile(process.env.GITHUB_OUTPUT, `lab=${result.lab}\ncommute=${result.commute}\n`);
+  await appendFile(process.env.GITHUB_OUTPUT, `lab=${result.lab}\ncommute=${result.commute}\ncommute-scope=${result.commuteScope}\n`);
   console.log(JSON.stringify(result));
 }
