@@ -1,12 +1,12 @@
 // Manual browsing temporarily yields to the reader; ordinary playback resumes
 // following once the gesture and its momentum have been idle for a moment.
-export function createSubtitleFollow({ onFollow, canResume = () => true, timers = globalThis, delay = 3000 }) {
+export function createSubtitleFollow({ onFollow, canResume = () => true, timers = globalThis, delay = 3000, autoResume = true }) {
   let enabled = true, timer;
   const holds = new Set();
   const cancel = () => { timers.clearTimeout(timer); timer = undefined; };
   const schedule = () => {
     cancel();
-    if (holds.size || !canResume()) return;
+    if (!autoResume || holds.size || !canResume()) return;
     timer = timers.setTimeout(() => {
       timer = undefined;
       if (holds.size || !canResume()) return;

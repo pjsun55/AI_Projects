@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeSegments, normalizeWordSentences, availableTranscript } from '../public/core.mjs';
-import { readingCues, activeWord } from '../public/reading.mjs';
+import { readingCues, activeWord, findReadingActive, readingPositionAt, readingWordAnchor } from '../public/reading.mjs';
 import { emptyLibrary, addAlbum, placeTrack, sentencesFor } from '../public/library.mjs';
 const fixture = (count = 53) => Array.from({ length: count }, (_, i) => ({ text: 'word' + i + (i === count - 1 ? '.' : ''), timestamp: [i * .4, (i + 1) * .4] }));
 test('word anchors survive normalization, album placement and a JSON storage round trip', () => {
@@ -71,4 +71,24 @@ test('large clusters of zero anchors remain bounded and do not fabricate a clock
   const cue = { start: 0, end: 1, text: words.map(word => word.text).join(' '), words };
   const result = readingCues([cue]);
   assert.equal(result.length, 1); assert.equal(result[0].text, cue.text); assert.deepEqual(result[0].words, words); assert.equal(activeWord(result[0].words, .5), words.length - 1);
+});
+
+test('forward reading never returns to a long earlier overlapping cue, while explicit backward seeking still works',()=>{
+ const cues=[{start:0,end:90,text:'Estimated long range.',timingUncertain:true},{start:10,end:12,text:'A later sentence.'},{start:20,end:22,text:'Next sentence.'}];
+ assert.deepEqual([1,10,11.9,12,19,20,22,30].map(time=>findReadingActive(cues,time)),[0,1,1,-1,-1,2,-1,-1]);
+ assert.equal(findReadingActive(cues,5),0);assert.equal(findReadingActive(cues,10.5),1);
+ for(const time of [-1,NaN,Infinity])assert.equal(findReadingActive(cues,time),-1);
+ assert.equal(findReadingActive([],1),-1);
+});
+
+test('reading location survives gaps without claiming that a word or sentence is currently spoken',()=>{
+ const cues=[{start:2,end:4,text:'First.'},{start:6,end:7,text:'Second.'}];
+ assert.deepEqual(readingPositionAt(cues,5),{index:0,active:-1,estimated:true});
+ assert.deepEqual(readingPositionAt(cues,0),{index:0,active:-1,estimated:true});
+ assert.deepEqual(readingPositionAt(cues,8),{index:1,active:-1,estimated:true});
+ assert.deepEqual(readingPositionAt(cues,6.5),{index:1,active:1,estimated:false});
+ assert.equal(readingPositionAt([{...cues[0],timingUncertain:true}],3).estimated,true);
+ const words=[{start:2,end:2.4,text:'First'},{start:2.8,end:3,text:'word.'}];
+ assert.equal(activeWord(words,2.6),-1);assert.equal(readingWordAnchor(words,2.6),0);
+ assert.equal(readingWordAnchor(undefined,2),-1);
 });

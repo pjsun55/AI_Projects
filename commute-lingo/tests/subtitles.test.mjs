@@ -79,3 +79,13 @@ test('closing an excerpt cancels queued checks and failed playback remains retry
   assert.equal(f.audio.paused, true); assert.equal(f.pending.size, 0);
   f.excerpt.reset(); assert.equal(f.audio.currentTime, 30);
 });
+
+test('explicit reading follow stays suspended after touch/wheel browsing until the reader resumes',()=>{
+ let now=0,calls=0;const pending=new Map();let id=0;
+ const timers={setTimeout(fn,delay){pending.set(++id,{fn,at:now+delay});return id;},clearTimeout(key){pending.delete(key);}};
+ const follower=createSubtitleFollow({autoResume:false,timers,onFollow:()=>calls++});
+ follower.hold('touch');follower.release('touch');follower.scrolled();follower.browse();
+ now=60000;for(const task of pending.values())if(task.at<=now)task.fn();
+ assert.equal(follower.enabled,false);assert.equal(calls,0);assert.equal(pending.size,0);
+ follower.resume();assert.equal(follower.enabled,true);assert.equal(calls,1);
+});

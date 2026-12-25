@@ -1,5 +1,5 @@
-import { transcribeWindows } from './asr.mjs?v=0.2.36';
-import { formatTime } from './core.mjs?v=0.2.36';
+import { transcribeWindows } from './asr.mjs?v=0.2.37';
+import { formatTime } from './core.mjs?v=0.2.37';
 let pipeline;
 self.onmessage = async ({ data }) => {
   if (data.type !== 'transcribe') return;

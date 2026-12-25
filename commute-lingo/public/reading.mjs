@@ -23,6 +23,32 @@ export function readingCues(cues) {
     return { ...cue, words };
   });
 }
+// Once playback reaches a newer sentence, an older overlapping range must not
+// become current again when the newer sentence ends. Seeking backwards still
+// resolves directly from the media clock, without rewriting stored timestamps.
+export function findReadingActive(cues, time) {
+  return readingPositionAt(cues, time).active;
+}
+export function readingPositionAt(cues, time) {
+  if (!cues.length || !Number.isFinite(time) || time < 0) return { index: -1, active: -1, estimated: true };
+  let low = 0, high = cues.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (cues[mid].start <= time) low = mid + 1; else high = mid;
+  }
+  const index = Math.max(0, low - 1), cue = cues[index];
+  const active = low > 0 && time < cue.end ? index : -1;
+  return { index, active, estimated: active < 0 || !!cue.timingUncertain || !!cue.inferredEnd };
+}
+export function readingWordAnchor(words, time) {
+  if (!Array.isArray(words)) return -1;
+  let low = 0, high = words.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (words[mid].start <= time) low = mid + 1; else high = mid;
+  }
+  return low - 1;
+}
 export function activeWord(words, time) {
   if (!Array.isArray(words)) return -1;
   // Reject zero duration, overlapping or implausibly stretched anchors. Leave

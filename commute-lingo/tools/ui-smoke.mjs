@@ -55,12 +55,12 @@ try {
     element.close = () => { element.removeAttribute('open'); schedule(() => element.dispatchEvent(event('close')), 0); };
   }
   for (const element of document.querySelectorAll('*')) element.scrollTo = () => {};
-  const subtitleScrolls = [], subtitleList = $('subtitle-list');
+  const subtitleScrolls = [], subtitleScrollBehaviors = [], subtitleList = $('subtitle-list');
   Object.defineProperties(subtitleList, { clientHeight: { get: () => 200 }, scrollHeight: { get: () => 800 }, clientTop: { get: () => 0 } });
   subtitleList.scrollTop = 0;
   subtitleList.getBoundingClientRect = () => ({ top: 400, bottom: 600 });
   window.HTMLElement.prototype.getBoundingClientRect = function() { return { top: 400 + [...(this.parentNode?.children || [])].indexOf(this) * 300 - subtitleList.scrollTop }; };
-  subtitleList.scrollTo = ({ top }) => { subtitleList.scrollTop = top; subtitleScrolls.push(top); };
+  subtitleList.scrollTo = ({ top, behavior }) => { subtitleList.scrollTop = top; subtitleScrolls.push(top); subtitleScrollBehaviors.push(behavior); };
   window.scrollTo = () => {}; let hidden = false;
   Object.defineProperty(document, 'hidden', { get: () => hidden });
   const audio = $('audio'); let paused = true, audioAssignments = 0, mediaReady = 1, mediaLoads = 0;
@@ -123,7 +123,7 @@ try {
   class Worker {
     postMessage() { schedule(() => this.onmessage?.({ data: failWorker ? { type: 'error', message: 'Simulated inference failure' } : mixedTranscript ? { type: 'complete', timestampMode: 'mixed', processedSeconds: fixtureSeconds, chunks: [], regions: [{ mode: 'word', chunks: [{ timestamp: [0, .5], text: 'First sentence.' }] }, { mode: 'coarse', fallbackChunks: [{ start: 1, end: 2, text: 'Unaligned sentence. More words.' }] }, { mode: 'word', chunks: [{ timestamp: [2.5, fixtureSeconds], text: 'Last sentence.' }] }], metrics: {} } : wordTranscript ? {
       type: 'complete', timestampMode: 'word', processedSeconds: fixtureSeconds,
-      chunks: [{ timestamp: [0, 1], text: 'Dr.' }, { timestamp: [1, 4], text: 'Wang speaks?' }, { timestamp: [5, 6], text: 'The answer' }, { timestamp: [6, 8], text: 'lies on the label.' }, { timestamp: [9, 10], text: 'The supreme grade' }, { timestamp: [10, fixtureSeconds], text: 'is extra virgin.' }], metrics: {}
+      chunks: [{ timestamp: [0, .8], text: 'Dr.' }, { timestamp: [1, 4], text: 'Wang speaks?' }, { timestamp: [5, 6], text: 'The answer' }, { timestamp: [6, 8], text: 'lies on the label.' }, { timestamp: [9, 10], text: 'The supreme grade' }, { timestamp: [10, fixtureSeconds], text: 'is extra virgin.' }], metrics: {}
     } : { type: 'complete', processedSeconds: fixtureSeconds, chunks: [{ timestamp: [missingModelStart ? null : 0, 2], text: fixtureSentence + ' We learn one idea at a time.' }, ...partialTranscript ? [] : [{ timestamp: [2, fixtureSeconds], text: 'Listen and learn along the way.' }]], metrics: {} } }), holdWorker ? 60000 : 10); }
     terminate() { this.onmessage = null; }
   }
@@ -299,8 +299,10 @@ try {
   const whileBrowsing = subtitleScrolls.length;
   audio.dispatchEvent(event('timeupdate'));
   check(subtitleList.scrollTop === 0 && subtitleScrolls.length === whileBrowsing, 'manual browsing can inspect other subtitles without being pulled back immediately');
-  await until(() => subtitleList.scrollTop === 250, 'automatic subtitle follow resumes after idle browsing');
-  check(subtitleList.scrollTop === 250, 'following resumes automatically after browsing without requiring the current-sentence button');
+  await delay(3100);
+  check(subtitleList.scrollTop === 0 && subtitleScrolls.length === whileBrowsing, 'manual browsing remains stable after the old automatic-follow timeout');
+  click('follow-subtitles');
+  check(subtitleList.scrollTop === 250, 'the current-sentence button explicitly restores following after manual browsing');
   hidden = true; document.dispatchEvent(event('visibilitychange')); check(!audio.paused, 'backgrounding while listening does not programmatically pause audio'); hidden = false;
   screen.orientation.type = 'landscape-primary'; window.dispatchEvent(event('orientationchange')); check(!$('landscape-gate').hidden, 'mobile landscape shows portrait-only gate');
   screen.orientation.type = 'portrait-primary'; window.dispatchEvent(event('orientationchange')); check($('landscape-gate').hidden, 'portrait restores the app');
@@ -419,6 +421,11 @@ try {
   const uncertainTrack = (await library()).tracks[0];
   check(uncertainTrack.segments[0].text.includes(fixtureSentence) && uncertainTrack.metrics.timestampWarnings.length === 1 && uncertainTrack.id === repairTrack.id && mediaDownloads === downloadsBeforeRepair, 'missing model timestamps preserve original words and saved audio without another download');
   check(!$('transcript-notice') && ['字幕未完整', '字幕時間為估計範圍'].includes($('toggle-subtitles').getAttribute('aria-label')) && !!$('subtitle-list').children[0].querySelector('[title="時間範圍估計"]'), 'player label and affected sentence title disclose uncertain timing without a standing note');
+  if($('subtitles-panel').hidden)click('toggle-subtitles');
+  subtitleList.scrollTop=450;const beforeEstimatedFollow=subtitleScrolls.length;
+  audio.currentTime=.1;audio.dispatchEvent(event('timeupdate'));
+  check(subtitleScrolls.length===beforeEstimatedFollow && subtitleList.scrollTop===450 && $('reading-position-label').textContent==='待校準' && $('subtitle-list').children[0].classList.contains('reading-position'),'an estimated time range retains a locator but cannot automatically pull the viewport');
+
   missingModelStart = false; await repairFromMenu();
   await until(async () => !(await library()).tracks[0].segments[0].timingUncertain && $('player').open, 'normal model timing replaces the coarse range');
   check(!$('subtitle-list').querySelector('[title="時間範圍估計"]') && (await library()).tracks[0].metrics.timestampWarnings.length === 0, 'successful sentence-time regeneration clears coarse warnings without claiming word timing');
@@ -427,6 +434,7 @@ try {
   const aligned = (await library()).tracks[0];
   check(aligned.segments.length === 3 && aligned.id === repairTrack.id && aligned.albumId === repairTrack.albumId && mediaDownloads === downloadsBeforeRepair && !!await storageModule.read(`audio:${aligned.id}`), 'aligned regeneration replaces only captions while preserving the saved audio and album');
   check($('subtitle-list').children.length === 3 && [...$('subtitle-list').children].every(row => row.querySelectorAll('.sentence-text').length === 1) && !$('transcript-notice'), 'each aligned sentence has its own time card without coarse-timing warnings');
+  if($('subtitles-panel').hidden)click('toggle-subtitles');
   const activeRows = () => [...$('subtitle-list').children].filter(row => row.classList.contains('active'));
   for (const [time, index] of [[0.5, 0], [5.5, 1], [9.5, 2]]) {
     audio.currentTime = time; audio.dispatchEvent(event('timeupdate'));
@@ -434,8 +442,24 @@ try {
   }
   audio.currentTime = .5; audio.dispatchEvent(event('timeupdate'));
   check($('subtitle-list').querySelector('.spoken-word')?.textContent === 'Dr.' && aligned.segments[0].words.length === 2, 'saved word anchors drive a single live word cursor');
+  const firstReadingRow=$('subtitle-list').children[0],firstReadingWord=firstReadingRow.querySelector('.reading-word');
+  const previousRowRect=firstReadingRow.getBoundingClientRect,previousWordRect=firstReadingWord.getBoundingClientRect;
+  firstReadingRow.getBoundingClientRect=()=>({top:400-subtitleList.scrollTop,bottom:900-subtitleList.scrollTop});
+  firstReadingWord.getBoundingClientRect=()=>({top:700-subtitleList.scrollTop,bottom:720-subtitleList.scrollTop});
+  click('follow-subtitles');
+  const beforeWordGap=subtitleScrolls.length,gapScrollTop=subtitleList.scrollTop;
+  audio.currentTime=.9;audio.dispatchEvent(event('timeupdate'));
+  check(!$('subtitle-list').querySelector('.spoken-word') && gapScrollTop>0 && subtitleScrolls.length===beforeWordGap && subtitleList.scrollTop===gapScrollTop,'a word-timing gap in a long sentence never scrolls back to the paragraph start');
+  check(firstReadingRow.classList.contains('reading-position') && !$('follow-subtitles').disabled && $('reading-position-label').textContent==='第1句','reading locator remains visible independently of the disappearing live word marker');
+  check(subtitleScrollBehaviors.every(behavior=>behavior==='auto'),'subtitle follow does not restart competing smooth-scroll animations');
+  firstReadingRow.getBoundingClientRect=previousRowRect;firstReadingWord.getBoundingClientRect=previousWordRect;
+
   audio.currentTime = 4.5; audio.dispatchEvent(event('timeupdate'));
   check(activeRows().length === 0 && !$('subtitle-list').querySelector('.spoken-word'), 'a gap between aligned sentences leaves every card and word inactive');
+  check(firstReadingRow.classList.contains('reading-position') && $('reading-position-label').textContent==='第1句' && !$('follow-subtitles').disabled,'a subtitle gap keeps a clearly estimated reading location instead of losing the reader');
+  subtitleList.scrollTop=450;const beforeGapLocate=subtitleScrolls.length;click('follow-subtitles');
+  check(subtitleScrolls.length===beforeGapLocate+1 && audio.currentTime===4.5 && firstReadingRow.classList.contains('reading-position'),'return-to-sentence locates the retained context during a gap without seeking the audio');
+
   audio.currentTime = 0.5; audio.dispatchEvent(event('timeupdate')); click('next-sentence');
   check(audio.currentTime === 5 && activeRows()[0] === $('subtitle-list').children[1], 'next sentence seeks to the second model-aligned start');
   click('next-sentence'); click('previous-sentence');

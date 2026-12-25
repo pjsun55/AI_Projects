@@ -97,6 +97,25 @@ export async function runReadingBrowser(page, { version, output, onPhase = () =>
   await expect(page.locator('#toggle-subtitles')).toHaveAttribute('aria-label', '句子字幕');
   await page.screenshot({ path: new URL('legacy-sentence.png', output).pathname });
   await page.locator('#player-close').click();
+  onPhase('reading-overlap-location');
+  await page.evaluate(async version => {
+    const storage=await import('./storage.mjs?v='+version),library=await storage.read('library-v2');
+    const segments=[{start:0,end:60,text:'An estimated long range.',timingUncertain:true},{start:10,end:12,text:'A precise later sentence.'},{start:20,end:22,text:'The next sentence.'},{start:119,end:120,text:'Last.'}];
+    await storage.commitLibrary({...library,revision:library.revision+1,tracks:library.tracks.map(track=>track.id==='fixture-track'?{...track,alignment:'segment-v1',transcriptStatus:'partial',segments}:track)},{expectedRevision:library.revision});
+  },version);
+  await openCaptions();
+  for(const [time,index] of [[10.5,1],[12.5,-1],[20.5,2],[22.5,-1]]){
+    await page.locator('#audio').evaluate((audio,time)=>{audio.currentTime=time;audio.dispatchEvent(new Event('timeupdate'));},time);
+    await expect(page.locator('.subtitle-cue.active')).toHaveCount(index<0?0:1);
+    if(index>=0)await expect(page.locator('.subtitle-cue').nth(index)).toHaveClass(/active/u);
+    await expect(page.locator('.reading-position')).toHaveCount(1);await expect(page.locator('#follow-subtitles')).toBeEnabled();
+    assert.ok(await page.locator('.reading-position').evaluate(row=>{const list=document.getElementById('subtitle-list'),mark=getComputedStyle(row,'::before');return parseFloat(mark.borderLeftWidth)>0 && row.getBoundingClientRect().left+parseFloat(mark.left)>=list.getBoundingClientRect().left;}),'Reading locator must remain inside the scroll viewport');
+  }
+  await expect(page.locator('#reading-position-label')).toHaveText('第3句');
+  const beforeLocate=await page.locator('#audio').evaluate(audio=>audio.currentTime);
+  await page.locator('#follow-subtitles').click();assert.equal(await page.locator('#audio').evaluate(audio=>audio.currentTime),beforeLocate);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await page.locator('#player-close').click();
   await page.evaluate(async ({ version, original }) => {
     const storage = await import('./storage.mjs?v=' + version), current = await storage.read('library-v2');
     await storage.commitLibrary({ ...original, revision: current.revision + 1 }, { expectedRevision: current.revision });

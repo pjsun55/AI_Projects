@@ -1,27 +1,27 @@
-import { createChoiceController } from './choice-controller.mjs?v=0.2.36';
-import { createQuizController } from './quiz-controller.mjs?v=0.2.36';
-import { createArticleController } from './article-controller.mjs?v=0.2.36';
-import { readingCues, activeWord } from './reading.mjs?v=0.2.36';
-import { formatTime, findActive, transcriptCoverage, sentenceTexts } from './core.mjs?v=0.2.36';
-import * as storage from './storage.mjs?v=0.2.36';
-import { createTranslator } from './translation.mjs?v=0.2.36';
-import { DEFAULT_SETTINGS, LIBRARY_KEY, emptyLibrary, validateSettings, title, tracksIn, addAlbum, removeAlbum, removeTrack, rename, placeTrack, changeSettings, libraryBytes, playbackQueue, nextPlayback, sentenceTarget, sentencesFor, legacyLibrary, newId } from './library.mjs?v=0.2.36';
-import { createGuideController } from './guide-controller.mjs?v=0.2.36';
-import { guideAudioRange, GUIDE_INSTRUCTION } from './guide.mjs?v=0.2.36';
-import { importPodcast, importAudioFile, transcribeSavedAudio } from './source.mjs?v=0.2.36';
-import { icon, fillIcons } from './icons.mjs?v=0.2.36';
-import { longPress, isMobileLandscape } from './gestures.mjs?v=0.2.36';
-import { personalBackup, readPersonalBackup, planPersonalRestore } from './backup.mjs?v=0.2.36';
-import { VOCABULARY_KEY, LANGUAGES, WORD_STATUSES, emptyVocabulary, validateVocabulary, validateWord, normalizeWord, wordIdentity, addWord, editWord, needsLookup } from './vocabulary.mjs?v=0.2.36';
-import { lookupDictionary } from './dictionary.mjs?v=0.2.36';
-import { createSubtitleFollow, subtitleScrollTop, sentenceReadingParts, createAudioExcerpt } from './subtitles.mjs?v=0.2.36';
-import { createUpdater, reloadVersion } from './updates.mjs?v=0.2.36';
-import { holdScreenAwake } from './wake-lock.mjs?v=0.2.36';
+import { createChoiceController } from './choice-controller.mjs?v=0.2.37';
+import { createQuizController } from './quiz-controller.mjs?v=0.2.37';
+import { createArticleController } from './article-controller.mjs?v=0.2.37';
+import { readingCues, activeWord, readingPositionAt, readingWordAnchor } from './reading.mjs?v=0.2.37';
+import { formatTime, transcriptCoverage, sentenceTexts } from './core.mjs?v=0.2.37';
+import * as storage from './storage.mjs?v=0.2.37';
+import { createTranslator } from './translation.mjs?v=0.2.37';
+import { DEFAULT_SETTINGS, LIBRARY_KEY, emptyLibrary, validateSettings, title, tracksIn, addAlbum, removeAlbum, removeTrack, rename, placeTrack, changeSettings, libraryBytes, playbackQueue, nextPlayback, sentenceTarget, sentencesFor, legacyLibrary, newId } from './library.mjs?v=0.2.37';
+import { createGuideController } from './guide-controller.mjs?v=0.2.37';
+import { guideAudioRange, GUIDE_INSTRUCTION } from './guide.mjs?v=0.2.37';
+import { importPodcast, importAudioFile, transcribeSavedAudio } from './source.mjs?v=0.2.37';
+import { icon, fillIcons } from './icons.mjs?v=0.2.37';
+import { longPress, isMobileLandscape } from './gestures.mjs?v=0.2.37';
+import { personalBackup, readPersonalBackup, planPersonalRestore } from './backup.mjs?v=0.2.37';
+import { VOCABULARY_KEY, LANGUAGES, WORD_STATUSES, emptyVocabulary, validateVocabulary, validateWord, normalizeWord, wordIdentity, addWord, editWord, needsLookup } from './vocabulary.mjs?v=0.2.37';
+import { lookupDictionary } from './dictionary.mjs?v=0.2.37';
+import { createSubtitleFollow, subtitleScrollTop, sentenceReadingParts, createAudioExcerpt } from './subtitles.mjs?v=0.2.37';
+import { createUpdater, reloadVersion } from './updates.mjs?v=0.2.37';
+import { holdScreenAwake } from './wake-lock.mjs?v=0.2.37';
 
 const $ = id => document.getElementById(id);
 const audio = $('audio');
-const state = { library: emptyLibrary(), vocabulary: emptyVocabulary(), wordSelection: null, wordLookup: null, wordLimit: 40, restoring: false, ready: false, view: 'playlist', album: null, current: null, resumeTrack: null, queue: [], urls: new Map(), sentences: [], active: -1, activeWord: -1, seeking: false, playerToken: 0, lastProgressSave: 0, translation: null, pending: null, file: null, job: null, epoch: 0, writing: false, clearing: false, gestureCleanups: [], legacy: null, backup: null, updating: false, settingsDirty: false, loadingAudio: 0 };
-const subtitleFollow = createSubtitleFollow({ onFollow: () => highlight(true), canResume: () => !audio.paused && !document.hidden && $('player').open && !$('subtitles-panel').hidden && !state.translation });
+const state = { library: emptyLibrary(), vocabulary: emptyVocabulary(), wordSelection: null, wordLookup: null, wordLimit: 40, restoring: false, ready: false, view: 'playlist', album: null, current: null, resumeTrack: null, queue: [], urls: new Map(), sentences: [], active: -1, activeWord: -1, readingPosition: -1, seeking: false, playerToken: 0, lastProgressSave: 0, translation: null, pending: null, file: null, job: null, epoch: 0, writing: false, clearing: false, gestureCleanups: [], legacy: null, backup: null, updating: false, settingsDirty: false, loadingAudio: 0 };
+const subtitleFollow = createSubtitleFollow({ autoResume: false, onFollow: () => highlight(true), canResume: () => !audio.paused && !document.hidden && $('player').open && !$('subtitles-panel').hidden && !state.translation });
 const translationAudio = createAudioExcerpt({ audio, onChange: playing => {
   $('translation-play').textContent = playing ? '停止原音' : '播放這段原音';
   $('translation-play').setAttribute('aria-pressed', String(playing));
@@ -39,7 +39,7 @@ const currentTrack = () => state.library.tracks.find(track => track.id === state
 const albumOf = track => state.library.albums.find(album => album.id === track?.albumId);
 const safe = action => (...args) => { try { return Promise.resolve(action(...args)).catch(error => notify(error.message, true)); } catch (error) { notify(error.message, true); } };
 const updater = createUpdater({
-  serviceWorker: navigator.serviceWorker, version: '0.2.36',
+  serviceWorker: navigator.serviceWorker, version: '0.2.37',
   isAuto: () => state.library.settings.autoUpdate,
   visible: () => !document.hidden,
   canUpdate: () => state.ready && audio.paused && !guides.busy && !articles.busy && !quizzes.busy && !choices.busy && !quizzes.editing && !$('gemini-key').value && !state.loadingAudio && !state.job && !state.pending && !state.writing && !state.clearing && !state.backup && !state.restoring && !state.wordLookup && !state.translation && !state.settingsDirty && !$('player').open && !$('action-dialog').open && !$('source-url').value.trim() && !state.file && !document.activeElement?.matches?.('input,select,textarea'),
@@ -396,7 +396,7 @@ function applyAppearance(settings) {
   document.documentElement.style.setProperty('--subtitle-size', { normal: '18.4px', large: '22.4px', xlarge: '27.2px' }[settings.subtitleSize]);
   $('brand-icon').src = `./icon-${settings.icon}.svg`; $('favicon').href = `./icon-${settings.icon}.svg`;
   $('touch-icon').href = `./icon-${settings.icon}-192.png`;
-  $('manifest').href = `./manifest-${settings.icon}.webmanifest?v=0.2.36`;
+  $('manifest').href = `./manifest-${settings.icon}.webmanifest?v=0.2.37`;
 }
 async function refreshStorage() {
   const total = libraryBytes(state.library);
@@ -706,10 +706,22 @@ function renderSubtitles() {
     root.append(row, document.createTextNode(' '));
   });
   updateChinese(new Map()); void articles.refresh().catch(() => {});
-  state.active = state.activeWord = -1; highlight();
+  state.active = state.activeWord = state.readingPosition = -1; highlight();
 }
 function highlight(force = false) {
-  const time = audio.currentTime || 0, next = findActive(state.sentences, time), rows = $('subtitle-list').children;
+  const time = audio.currentTime || 0, location = readingPositionAt(state.sentences, time), next = location.active, rows = $('subtitle-list').children;
+  if (state.readingPosition !== location.index) {
+    rows[state.readingPosition]?.classList.remove('reading-position', 'reading-position-estimated');
+    state.readingPosition = location.index;
+    rows[location.index]?.classList.add('reading-position');
+  }
+  rows[location.index]?.classList.toggle('reading-position-estimated', location.estimated);
+  $('follow-subtitles').disabled = location.index < 0;
+  const anchorCue = state.sentences[location.index], uncertain = anchorCue?.timingUncertain || anchorCue?.inferredEnd;
+  const locationLabel = location.index < 0 ? '無字幕' : uncertain ? '待校準' : `第${location.index + 1}句`;
+  if ($('reading-position-label').textContent !== locationLabel) $('reading-position-label').textContent = locationLabel;
+  const locationDescription = location.index < 0 ? '尚無字幕定位' : `回到第 ${location.index + 1} 句${uncertain ? '，時間待校準' : next < 0 ? '，目前為字幕時間空隙' : ''}`;
+  if ($('follow-subtitles').getAttribute('aria-label') !== locationDescription) { $('follow-subtitles').setAttribute('aria-label', locationDescription); $('follow-subtitles').title = locationDescription; }
   const changed = state.active !== next;
   const word = next >= 0 ? activeWord(state.sentences[next].words, time) : -1, wordChanged = changed || state.activeWord !== word;
   if (changed) {
@@ -723,15 +735,21 @@ function highlight(force = false) {
     const target = rows[next]?.querySelector('[data-word-index="' + word + '"]');
     if (word >= 0 && target) { target.classList.add('spoken-word'); target.setAttribute('aria-current', 'true'); }
   }
-  if ((changed || wordChanged || force) && subtitleFollow.enabled && !$('subtitles-panel').hidden && $('player').open && !document.hidden && next >= 0) {
-    const target = rows[next]?.querySelector('.spoken-word') || rows[next], list = $('subtitle-list'), bounds = list.getBoundingClientRect(), position = target.getBoundingClientRect();
-    if (changed || force || position.top < bounds.top + 8 || position.bottom > bounds.bottom - 8) centerCue(target);
+  // A gap between word anchors clears the word marker but must not pull a tall
+  // paragraph back to its beginning. Estimated timing also cannot drive follow.
+  const cue = state.sentences[next], timedFollow = cue && !cue.timingUncertain && !cue.inferredEnd;
+  if ((changed || word >= 0 && wordChanged || force) && (timedFollow || force) && subtitleFollow.enabled && !$('subtitles-panel').hidden && $('player').open && !document.hidden && location.index >= 0) {
+    const row = rows[force ? location.index : next];
+    if (!row) return;
+    const anchor = readingWordAnchor(state.sentences[location.index]?.words, time);
+    const target = row.querySelector('.spoken-word') || (force && anchor >= 0 ? row.querySelector('[data-word-index="' + anchor + '"]') : null) || row, list = $('subtitle-list'), bounds = list.getBoundingClientRect(), position = target.getBoundingClientRect();
+    if (force || position.top < bounds.top + 8 || position.top >= bounds.bottom - 8 || position.bottom > bounds.bottom - 8) centerCue(target);
   }
 }
 function centerCue(row) {
   if (!row) return;
   const root = $('subtitle-list');
-  root.scrollTo({ top: subtitleScrollTop({ scrollTop: root.scrollTop, scrollHeight: root.scrollHeight, clientHeight: root.clientHeight, clientTop: root.clientTop, containerTop: root.getBoundingClientRect().top, cueTop: row.getBoundingClientRect().top }), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  root.scrollTo({ top: subtitleScrollTop({ scrollTop: root.scrollTop, scrollHeight: root.scrollHeight, clientHeight: root.clientHeight, clientTop: root.clientTop, containerTop: root.getBoundingClientRect().top, cueTop: row.getBoundingClientRect().top }), behavior: 'auto' });
 }
 function setSubtitlesVisible(show) {
   if (show) { $('guide-panel').hidden = true; $('toggle-guide').setAttribute('aria-pressed', 'false'); $('player').classList.remove('guide-open'); }
@@ -1115,7 +1133,7 @@ audio.addEventListener('ended', safe(async () => {
 }));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { translationAudio.pause(); if (state.job) cancelImport('來源匯入因離開前景而停止，請回來後重新開始。原有收藏已保留。'); saveProgress(); }
-  else { updateTimeline(); if (!audio.paused) subtitleFollow.resume(); orientation(); if (state.library.settings.autoUpdate) void updater.check(); }
+  else { updateTimeline(); if (!audio.paused && subtitleFollow.enabled) highlight(true); orientation(); if (state.library.settings.autoUpdate) void updater.check(); }
 });
 window.addEventListener('pagehide', () => { guides.clear(); articles.clear(); quizzes.clear(); choices.clear(); translationAudio.pause(); if (state.job) cancelImport(); state.translation?.abort(); state.backup?.abort(); cancelWordLookup(); saveProgress(); });
 window.addEventListener('orientationchange', orientation); screen.orientation?.addEventListener('change', orientation); window.addEventListener('resize', orientation);
@@ -1127,7 +1145,7 @@ async function offlineStatus() {
     const check = () => {
       const channel = new MessageChannel();
       const timer = setTimeout(() => { channel.port1.close(); $('offline-status').textContent = '新版可在線使用；請在保存後關閉舊分頁再開啟，以更新離線頁面。'; }, 2000);
-      channel.port1.onmessage = ({ data }) => { clearTimeout(timer); channel.port1.close(); $('offline-status').textContent = data.version === '0.2.36' && data.ready ? '頁面已可離線使用；已收藏的音訊與快取翻譯可離線讀取，新匯入與新翻譯需要連線。' : '新版可在線使用，離線頁面尚待更新。'; };
+      channel.port1.onmessage = ({ data }) => { clearTimeout(timer); channel.port1.close(); $('offline-status').textContent = data.version === '0.2.37' && data.ready ? '頁面已可離線使用；已收藏的音訊與快取翻譯可離線讀取，新匯入與新翻譯需要連線。' : '新版可在線使用，離線頁面尚待更新。'; };
       registration.active?.postMessage({ type: 'CACHE_VERSION' }, [channel.port2]);
     };
     navigator.serviceWorker.addEventListener('controllerchange', check); check();

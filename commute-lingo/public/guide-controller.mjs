@@ -1,8 +1,8 @@
-import * as storage from './storage.mjs?v=0.2.36';
-import { GEMINI_KEY, encryptApiKey, decryptApiKey } from './key-vault.mjs?v=0.2.36';
-import { generateGuide, verifyGeminiKey } from './gemini.mjs?v=0.2.36';
-import { transcriptText, guideAvailable, guideFingerprint, guideAudioRange, validateGuide } from './guide.mjs?v=0.2.36';
-import { normalizeWord, wordIdentity } from './vocabulary.mjs?v=0.2.36';
+import * as storage from './storage.mjs?v=0.2.37';
+import { GEMINI_KEY, encryptApiKey, decryptApiKey } from './key-vault.mjs?v=0.2.37';
+import { generateGuide, verifyGeminiKey } from './gemini.mjs?v=0.2.37';
+import { transcriptText, guideAvailable, guideFingerprint, guideAudioRange, validateGuide } from './guide.mjs?v=0.2.37';
+import { normalizeWord, wordIdentity } from './vocabulary.mjs?v=0.2.37';
 
 export function createGuideController({ getLibrary, getCurrent, getWords, saveWord, notify, openSettings, playQuote, broadcast, available = () => true, prepareArticle = () => {}, keyChanged = () => {} }) {
   const $ = id => document.getElementById(id);

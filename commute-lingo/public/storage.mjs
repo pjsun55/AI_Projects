@@ -1,9 +1,9 @@
-import { CHOICE_KEY, validateChoiceQuiz, choiceMatches, applyChoiceScore } from './choice-quiz.mjs?v=0.2.36';
-import { QUIZ_KEY, QUIZ_JOB_KEY, validateQuizLevel, validateQuiz, quizMatches, validateAnswers, applyQuizScore } from './quiz.mjs?v=0.2.36';
-import { validateVocabulary } from './vocabulary.mjs?v=0.2.36';
-import { personalBackup } from './backup.mjs?v=0.2.36';
-import { articleSource, articleItems, savedTranslations, validateTranslations } from './article.mjs?v=0.2.36';
-import { transcriptText } from './guide.mjs?v=0.2.36';
+import { CHOICE_KEY, validateChoiceQuiz, choiceMatches, applyChoiceScore } from './choice-quiz.mjs?v=0.2.37';
+import { QUIZ_KEY, QUIZ_JOB_KEY, validateQuizLevel, validateQuiz, quizMatches, validateAnswers, applyQuizScore } from './quiz.mjs?v=0.2.37';
+import { validateVocabulary } from './vocabulary.mjs?v=0.2.37';
+import { personalBackup } from './backup.mjs?v=0.2.37';
+import { articleSource, articleItems, savedTranslations, validateTranslations } from './article.mjs?v=0.2.37';
+import { transcriptText } from './guide.mjs?v=0.2.37';
 const DB_NAME = 'commute-lingo-v1';
 let connection;
 function database() {

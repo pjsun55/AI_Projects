@@ -200,3 +200,8 @@ dialog{color:#29202f;border:0;padding:0;max-width:var(--dialog-width);width:100%
 
 /* Choice answers use native buttons; long meanings wrap within the viewport. */
 #choice-options{display:grid;gap:10px;margin:16px 0}.choice-option{width:100%;min-height:48px;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #dccabc;border-radius:12px;padding:12px 14px;background:#fffaf4;color:#453129;font:inherit;font-size:.85rem}.choice-option:disabled{opacity:1}.choice-option.choice-right{border-color:#326454;background:#e9f4ed}.choice-option.choice-wrong{border-color:#a44237;background:#fcebe7}#choice-prompt{font-size:1.05rem;line-height:1.7;overflow-wrap:anywhere;white-space:pre-wrap}#choice-result{font-size:.78rem;line-height:1.9;overflow-wrap:anywhere}.quiz-answer::placeholder{color:#855d46;opacity:1;letter-spacing:.04em}
+
+/* Keep a reading location even when there is no currently timed word. */
+.reading-mode .subtitle-cue{position:relative}.reading-mode .subtitle-cue.reading-position::before{content:"";position:absolute;left:-10px;top:.7em;border-top:4px solid transparent;border-bottom:4px solid transparent;border-left:6px solid var(--accent);pointer-events:none}.reading-mode .subtitle-cue.reading-position-estimated::before{opacity:.55}.reading-mode #follow-subtitles{grid-template-rows:22px 12px;align-content:center;gap:0;padding:0;line-height:1}.reading-mode #reading-position-label{display:block;width:44px;font-size:.48rem;line-height:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+
+.reading-mode .subtitle-list{padding-inline-start:12px}.reading-mode .subtitle-cue.reading-position-estimated.active .sentence-text{font-weight:400}

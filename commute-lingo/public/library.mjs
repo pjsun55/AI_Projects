@@ -1,6 +1,6 @@
-import { validateQuizLevel } from './quiz.mjs?v=0.2.36';
-import { GUIDE_INSTRUCTION, normalizeGuidePrompt } from './guide.mjs?v=0.2.36';
-import { normalizeSegments, groupSentences } from './core.mjs?v=0.2.36';
+import { validateQuizLevel } from './quiz.mjs?v=0.2.37';
+import { GUIDE_INSTRUCTION, normalizeGuidePrompt } from './guide.mjs?v=0.2.37';
+import { normalizeSegments, groupSentences } from './core.mjs?v=0.2.37';
 
 export const LIBRARY_KEY = 'library-v2';
 export const MAX_AUDIO_MINUTES = 100;
